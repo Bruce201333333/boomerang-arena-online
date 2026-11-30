@@ -1,0 +1,8 @@
+node_modules/
+dist/
+public/gen/
+test-results/
+.DS_Store
+.env
+.env.*
+*.log

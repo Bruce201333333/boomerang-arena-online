@@ -1,0 +1,30 @@
+{
+  "name": "boomerang-web-play",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "description": "AI 算法对抗大赛 第 11–12 期（回旋镖大作战 / OA 争霸）浏览器可玩版前端",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview --port 4374 --strictPort",
+    "start": "node net/server.cjs",
+    "rooms": "node net/server.cjs",
+    "test:rooms": "node --test net/room.test.cjs",
+    "assets:fetch": "node scripts/assets.mjs",
+    "assets:check": "node scripts/assets.mjs --check",
+    "prebuild": "npm run assets:fetch",
+    "predev": "npm run assets:fetch"
+  },
+  "devDependencies": {
+    "typescript": "^5.6.0",
+    "vite": "^6.0.0"
+  },
+  "dependencies": {
+    "three": "0.170.0",
+    "ws": "8.23.1"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}
