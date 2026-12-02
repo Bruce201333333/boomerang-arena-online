@@ -12,7 +12,13 @@ export default defineConfig({
     configurePreviewServer(server) { roomServer.attachRooms(server.httpServer); },
   }],
   resolve: {
-    alias: [{ find: /^@i18n\//, replacement: resolve(__dirname, 'src/i18n/zh') + '/' }],
+    alias: [
+      ...(process.env.VITE_PEER_ROOMS === '1' ? [{
+        find: '../../../net/room.js',
+        replacement: resolve(__dirname, 'net/peer-room.js'),
+      }] : []),
+      { find: /^@i18n\//, replacement: resolve(__dirname, 'src/i18n/zh') + '/' },
+    ],
   },
   define: {
     __LANG__: JSON.stringify('zh'),

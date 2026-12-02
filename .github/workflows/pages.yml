@@ -23,7 +23,7 @@ jobs:
       - run: npm ci
       - run: npm run build -- --base="/${GITHUB_REPOSITORY#*/}/"
         env:
-          VITE_ROOM_PAGE: https://boomerang-ai-arena.steven-zhe-zhang.chatgpt.site/ep11/play.html
+          VITE_PEER_ROOMS: '1'
       - uses: actions/upload-pages-artifact@v5
         with:
           path: dist

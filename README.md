@@ -4,7 +4,9 @@
 
 本项目基于《AI 算法对抗大赛》第 11–12 期的开源网页版，保留原版裁判、AI、13 张地图和体素战场。改动覆盖好友房间、阵容编排、个人辅助与操作提示。[游戏规则](docs/README.md) · [地图与选手](docs/地图与选手.md) · [更新记录](docs/更新记录.md)
 
-[备用试玩（与 AI 对战）](https://bruce201333333.github.io/boomerang-arena-online/ep11/play.html) · [好友联机站](https://boomerang-ai-arena.steven-zhe-zhang.chatgpt.site/ep11/play.html)
+[GitHub 试玩（单人和好友联机）](https://bruce201333333.github.io/boomerang-arena-online/ep11/play.html) · [另一个独立联机站](https://boomerang-ai-arena.steven-zhe-zhang.chatgpt.site/ep11/play.html)
+
+GitHub 试玩页使用 PeerJS 配对与 WebRTC 数据通道。两人都打开上面的 GitHub 试玩页，在「好友联机」中创建或加入同一个六位码房间。不同站点的房间码各自独立。
 
 ## 启动游戏
 

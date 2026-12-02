@@ -31,15 +31,6 @@ export function roomPanel(refresh: (membershipChanged: boolean) => void) {
   });
 
   const markup = () => {
-    const roomPage = import.meta.env.VITE_ROOM_PAGE;
-    if (roomPage) {
-      const target = new URL(roomPage);
-      target.search = location.search;
-      target.hash = location.hash;
-      return `<div class="bm-card room-panel"><details ${opened ? 'open' : ''}><summary>好友联机 <span>双人房间</span></summary>
-        <p class="sub">这个备用站可以和 AI 对战。和朋友一起玩，请两人都打开联机站。</p>
-        <a class="bm-ghost-btn" href="${esc(target.href)}">打开好友联机站</a></details></div>`;
-    }
     const summary = lineup && room.role === 'guest' ? `<div class="room-lineup"><strong>${esc(lineup.title)}</strong>${lineup.teams.map(x => `<p>${esc(x)}</p>`).join('')}${lineup.notice ? `<p>${esc(lineup.notice)}</p>` : ''}</div>` : '';
     return `<div class="bm-card room-panel">
       <details ${room.role || opened ? 'open' : ''}><summary>好友联机 <span>${room.role ? (room.paired ? '2 / 2 人' : '1 / 2 人') : '双人房间'}</span></summary>
