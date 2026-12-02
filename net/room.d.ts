@@ -9,6 +9,7 @@ interface Membership {
 }
 
 interface ArenaConnection extends Membership, EventTarget {
+  readonly inviteUrl?: string;
   create(): Promise<string>;
   join(code: string): Promise<string>;
   leave(): void;

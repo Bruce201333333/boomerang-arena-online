@@ -35,12 +35,13 @@ export function roomPanel(refresh: (membershipChanged: boolean) => void) {
     return `<div class="bm-card room-panel">
       <details ${room.role || opened ? 'open' : ''}><summary>好友联机 <span>${room.role ? (room.paired ? '2 / 2 人' : '1 / 2 人') : '双人房间'}</span></summary>
       ${room.role ? `<div class="room-code"><span>房间码</span><b>${esc(room.code)}</b></div>
-      <p class="sub">${room.role === 'host' ? room.paired ? '好友已加入。选好阵容后，由你开始对战。' : '让好友打开同一服务的游戏页面，输入房间码。' : '已加入房间。房主选好阵容后，两人一起进场。'}</p>
+      <p class="sub">${room.role === 'host' ? room.paired ? '好友已加入。选好阵容后，由你开始对战。' : '保持本页打开，让好友加入当前房间。' : '已加入房间。房主选好阵容后，两人一起进场。'}</p>
       ${summary}<div class="room-actions">${room.role === 'host' ? '<button type="button" class="bm-ghost-btn" data-copy-room>复制房间码</button>' : ''}
+      ${room.inviteUrl ? '<button type="button" class="bm-ghost-btn" data-copy-invite>复制邀请链接</button>' : ''}
       <button type="button" class="bm-ghost-btn" data-leave-room>离开房间</button></div>` :
       `<p class="sub">和好友单挑，或带上 AI 组队参赛。</p><div class="room-actions">
       <button type="button" class="bm-ghost-btn" data-create-room ${busy ? 'disabled' : ''}>创建房间</button>
-      <form data-join-form><input aria-label="6 位房间码" placeholder="6 位房间码" value="${esc(code)}" autocapitalize="characters" maxlength="6" required pattern="[A-Za-z0-9]{6}">
+      <form data-join-form><input aria-label="6 位房间码" placeholder="6 位房间码" value="${esc(code)}" autocapitalize="characters" spellcheck="false" required pattern="[A-Za-z0-9]{6}">
       <button class="bm-ghost-btn" ${busy ? 'disabled' : ''}>加入</button></form></div>`}
       <p class="room-status" role="status">${esc(message)}</p></details></div>`;
   };
@@ -48,7 +49,10 @@ export function roomPanel(refresh: (membershipChanged: boolean) => void) {
     const details = el.querySelector<HTMLDetailsElement>('details')!;
     details.ontoggle = () => { if (!room.role) opened = details.open; };
     const input = el.querySelector<HTMLInputElement>('.room-actions input');
-    if (input) input.oninput = () => { code = input.value.toUpperCase(); };
+    if (input) input.oninput = () => {
+      code = input.value.normalize('NFKC').replace(/\s/g, '').toUpperCase();
+      if (code !== input.value) input.value = code;
+    };
     async function connect(join: boolean) {
       if (busy) return;
       opened = true; busy = true; message = '正在连接…'; refresh(false);
@@ -64,6 +68,14 @@ export function roomPanel(refresh: (membershipChanged: boolean) => void) {
     if (join) join.onsubmit = e => { e.preventDefault(); void connect(true); };
     const leave = el.querySelector<HTMLButtonElement>('[data-leave-room]');
     if (leave) leave.onclick = () => room.leave();
+    const invite = el.querySelector<HTMLButtonElement>('[data-copy-invite]');
+    if (invite) invite.onclick = async () => {
+      const url = room.inviteUrl;
+      if (!url) return;
+      try { message = await copyText(url) ? '邀请链接已复制，发给好友后让对方点「加入」。' : url; }
+      catch { message = url; }
+      refresh(false);
+    };
     const copy = el.querySelector<HTMLButtonElement>('[data-copy-room]');
     if (copy) copy.onclick = async () => {
       try { message = await copyText(room.code) ? '房间码已复制' : '请选中上方房间码，手动复制。'; }

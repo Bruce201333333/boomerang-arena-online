@@ -13,6 +13,13 @@ class PeerRoom extends EventTarget {
   channel = null;
   cancel = null;
 
+  get inviteUrl() {
+    if (this.role !== 'host') return '';
+    const url = new URL('https://bruce201333333.github.io/boomerang-arena-online/ep11/play.html');
+    url.searchParams.set('room', this.code);
+    return url.href;
+  }
+
   create() {
     const code = Array.from(crypto.getRandomValues(new Uint8Array(6)), n => alphabet[n % 32]).join('');
     return this.connect('host', code);
@@ -67,7 +74,7 @@ class PeerRoom extends EventTarget {
         if (host) ready(false);
         else attach(peer.connect(prefix + code, { reliable: true, serialization: 'binary' }));
       });
-      peer.on('error', err => fail(err.type === 'peer-unavailable' ? '找不到房间，请确认双方都在 GitHub 试玩页并核对房间码' : '联机服务连接失败，请重新建房或切换网络'));
+      peer.on('error', err => fail(err.type === 'peer-unavailable' ? '房间当前不在线。请房主保持房间页面打开，并发送当前房间的邀请链接' : '联机服务连接失败，请重新建房或切换网络'));
       peer.on('disconnected', () => { if (!this.paired) fail('房间连接中断，请重试'); });
     });
   }

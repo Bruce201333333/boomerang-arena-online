@@ -11,7 +11,7 @@
 
 ## 双人房间
 
-公开试玩时，双方打开同一个 [GitHub 游戏页](https://bruce201333333.github.io/boomerang-arena-online/ep11/play.html)。GitHub 房间通过 PeerJS 配对和 WebRTC 传输对战消息，与旧联机站和本机服务的房间独立。
+公开试玩时，双方打开同一个 [GitHub 游戏页](https://bruce201333333.github.io/boomerang-arena-online/ep11/play.html)。GitHub 房间通过 PeerJS 配对和 WebRTC 传输对战消息，与旧公开联机站互通。房主可复制邀请链接，好友打开后点「加入」。本机部署的房间仍独立。
 
 1. 两人打开同一个游戏服务，在「真人对战」展开「好友联机」。房主创建房间，把六位房间码发给好友。好友输入房间码加入。
 2. 房主选择赛制和地图。在团队赛的「好友的位置」选择带「队友」或「对手」的席位，其余席位可以分配 AI。在四人混战可以挑选好友的出场位置。
