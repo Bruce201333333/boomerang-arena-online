@@ -30,6 +30,7 @@ export interface SeatSpec {
   bot?: string;
   human?: boolean;
   remote?: boolean;
+  memberId?: string;
   name: string;
   charKey?: string;
   color?: string;

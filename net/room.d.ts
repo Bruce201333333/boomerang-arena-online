@@ -10,10 +10,13 @@ interface Membership {
 
 interface ArenaConnection extends Membership, EventTarget {
   readonly inviteUrl?: string;
-  create(): Promise<string>;
-  join(code: string): Promise<string>;
+  readonly members?: { id: string; name: string }[];
+  readonly title?: string;
+  locked?: boolean;
+  create(name?: string, title?: string): Promise<string>;
+  join(code: string, name?: string): Promise<string>;
   leave(): void;
-  send(type: GameMessage, payload?: unknown): boolean;
+  send(type: GameMessage, payload?: unknown, target?: string): boolean;
   addEventListener(type: 'change', listener: (event: CustomEvent<Membership>) => void, options?: boolean | AddEventListenerOptions): void;
   addEventListener(type: 'disconnect', listener: (event: CustomEvent<string>) => void, options?: boolean | AddEventListenerOptions): void;
   addEventListener<T>(type: GameMessage, listener: (event: CustomEvent<T>) => void, options?: boolean | AddEventListenerOptions): void;

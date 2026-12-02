@@ -17,6 +17,7 @@ function loadSelections(): Record<string, Selection> {
   } catch { return {}; }
 }
 const selections = loadSelections();
+const partyPositions = new Map<number, Map<string, number>>();
 function selection(mode: number): Selection {
   const value = selections[mode];
   return value && typeof value === 'object' ? value : {};
@@ -46,6 +47,26 @@ export function getLineup(mode: number, baseSeats: SeatSpec[], options: {
     const selected = saved.bots?.[index];
     return !seat.human && selected && knownBots.has(selected) ? options.makeBot(selected) : seat;
   });
+  const members = window.ArenaRoom?.members;
+  if (host >= 0 && guestSeat >= 0 && members?.length) {
+    const available = [guestSeat, ...baseSeats.map((_, i) => i).filter(i => i !== host && i !== guestSeat)];
+    const placed = new Map<string, number>();
+    for (const member of members.slice(1)) {
+      const preferred = partyPositions.get(mode)?.get(member.id);
+      if (preferred !== undefined && available.includes(preferred)) {
+        placed.set(member.id, preferred);
+        available.splice(available.indexOf(preferred), 1);
+      }
+    }
+    const originalBot = saved.bots?.[guestSeat];
+    seats[guestSeat] = originalBot && knownBots.has(originalBot) ? options.makeBot(originalBot) : baseSeats[guestSeat];
+    seats[host] = { ...baseSeats[host], name: members[0].name, memberId: members[0].id };
+    for (const member of members.slice(1)) {
+      const index = placed.get(member.id) ?? available.shift();
+      if (index === undefined) continue;
+      seats[index] = { ...options.makeHuman(baseSeats[index].charKey || 'astra'), name: member.name, memberId: member.id, remote: true };
+    }
+  }
   let kings: Kings | undefined;
   if (mode === 5) {
     kings = [...(options.defaultKings ?? [0, half])];
@@ -77,6 +98,11 @@ export function lineupFields(mode: number, seats: SeatSpec[], kings: Kings | und
   const humanIndex = seats.findIndex(s => s.human && !s.remote);
   const positionOptions = seats.map((seat, i) => i === humanIndex ? '' :
     `<option value="${i}"${guestSeat === i ? ' selected' : ''}>${mode >= 2 ? sideName(i) + (sideName(i) === sideName(humanIndex) ? '（队友）' : '（对手）') + ' · ' : ''}${pos(i)} 号位</option>`).join('');
+  const members = window.ArenaRoom?.members;
+  const positions = members ? seats.filter(s => s.remote).map(s => {
+    const items = seats.map((v, i) => i === humanIndex ? '' : `<option value="${i}"${s === v ? ' selected' : ''}>${mode >= 2 ? sideName(i) : ''}${pos(i)} 号位</option>`).join('');
+    return `<label class="bm-field"><span>${esc(s.name)}的位置</span><select data-member-seat="${esc(s.memberId || '')}">${items}</select></label>`;
+  }).join('') : '';
   const seatRow = (seat: SeatSpec, i: number) => {
     const label = `${mode >= 2 ? sideName(i) : ''}${pos(i)} 号位`;
     const field = seat.human ? `<strong class="squad-human">${esc(seatName(seat))}</strong>` :
@@ -87,7 +113,7 @@ export function lineupFields(mode: number, seats: SeatSpec[], kings: Kings | und
     ${seats.slice(team * size, (team + 1) * size).map((seat, i) => seatRow(seat, team * size + i)).join('')}
     ${kings ? kingField(team, seats, kings[team]) : ''}</div>`).join('');
   return `<div class="bm-label">参战阵容<button type="button" class="squad-reset" data-reset-squad>恢复默认阵容</button></div>
-    ${guestSeat >= 0 ? `<label class="bm-field"><span>好友的位置</span><select data-guest-seat>${positionOptions}</select></label>` : ''}
+    ${members ? positions : guestSeat >= 0 ? `<label class="bm-field"><span>好友的位置</span><select data-guest-seat>${positionOptions}</select></label>` : ''}
     ${mode >= 2 ? `<div class="bm-teams squad-teams">${columns}</div>` : `<div class="bm-seats">${seats.map(seatRow).join('')}</div>`}
     ${kings ? '<p class="bm-mapdesc">国王有三条命，落坑会直接出局。先让对方国王出局的一队获胜。</p>' : ''}`;
 }
@@ -102,8 +128,17 @@ export function bindLineup(root: HTMLElement, mode: number, refresh: () => void)
     store(mode, { ...saved, kings: { ...saved.kings, [Number(el.dataset.king)]: Number(el.value) } });
     refresh();
   });
+  const memberSeats = Array.from(root.querySelectorAll<HTMLSelectElement>('[data-member-seat]'));
+  const assignments = new Map(memberSeats.map(el => [el.dataset.memberSeat!, Number(el.value)]));
+  for (const select of memberSeats) select.onchange = () => {
+    const id = select.dataset.memberSeat!, next = Number(select.value), previous = assignments.get(id)!;
+    for (const [other, seat] of assignments) if (seat === next) assignments.set(other, previous);
+    assignments.set(id, next);
+    partyPositions.set(mode, assignments);
+    refresh();
+  };
   const friend = root.querySelector<HTMLSelectElement>('[data-guest-seat]');
   if (friend) friend.onchange = () => { store(mode, { ...saved, guest: Number(friend.value) }); refresh(); };
   const reset = root.querySelector<HTMLButtonElement>('[data-reset-squad]');
-  if (reset) reset.onclick = () => { store(mode, {}); refresh(); };
+  if (reset) reset.onclick = () => { partyPositions.delete(mode); store(mode, {}); refresh(); };
 }

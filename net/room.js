@@ -5,19 +5,32 @@ class RoomConnection extends EventTarget {
   paired = false;
   #socket = null;
 
-  create() {
-    return this.#connect('create', '');
+  members = [];
+  title = '';
+  set locked(value) {
+    if (this.role === 'host' && this.#socket?.readyState === WebSocket.OPEN) this.#socket.send(JSON.stringify({type:'lock',value}));
+  }
+  get inviteUrl() {
+    if (this.role !== 'host' || ['localhost','127.0.0.1','[::1]'].includes(location.hostname)) return '';
+    const url = new URL(location.href);
+    url.search = '';
+    url.hash = '';
+    url.searchParams.set('room', this.code);
+    return url.href;
+  }
+  create(name, title) {
+    return this.#connect('create', '', name, title);
   }
 
-  join(code) {
+  join(code,name) {
     const normalized = String(code).trim().toUpperCase();
     if (!/^[A-Z0-9]{6}$/.test(normalized)) {
       return Promise.reject(new Error('请输入房主提供的 6 位房间码'));
     }
-    return this.#connect('join', normalized);
+    return this.#connect('join', normalized, name);
   }
 
-  async #connect(action, code) {
+  async #connect(action, code, name, title) {
     if (this.#socket) throw new Error('请先离开当前房间');
     if (!['http:', 'https:'].includes(location.protocol)) {
       throw new Error('请通过联机服务的网址打开游戏');
@@ -34,7 +47,7 @@ class RoomConnection extends EventTarget {
         socket.close();
       };
 
-      socket.onopen = () => socket.send(JSON.stringify({ type: action, code }));
+      socket.onopen = () => socket.send(JSON.stringify({ type: action, code, name, title }));
       socket.onmessage = (event) => {
         const msg = JSON.parse(event.data);
         if (msg.type === 'error' || msg.type === 'closed') {
@@ -44,14 +57,19 @@ class RoomConnection extends EventTarget {
         if (this.#socket !== socket) return;
         if (msg.type === 'joined') {
           clearTimeout(timeout);
+          this.members = msg.members;
+          this.title = msg.title;
           this.role = msg.role;
           this.code = msg.code;
           this.paired = msg.paired;
           this.#change();
           resolve();
-        } else if (msg.type === 'paired') {
-          this.paired = true;
+        } else if (msg.type === 'roster') {
+          this.members = msg.members;
+          this.paired = this.members.length > 1;
           this.#change();
+        } else if (msg.type === 'interrupted') {
+          this.dispatchEvent(new CustomEvent('disconnect',{detail:msg.payload}));
         } else {
           this.dispatchEvent(new CustomEvent(msg.type, { detail: msg.payload }));
         }
@@ -69,7 +87,7 @@ class RoomConnection extends EventTarget {
     return this.code;
   }
 
-  send(type, payload) {
+  send(type, payload, target) {
     const socket = this.#socket;
     if (!this.paired || socket?.readyState !== WebSocket.OPEN) return false;
     if (socket.bufferedAmount > 1024 * 1024) {
@@ -77,7 +95,7 @@ class RoomConnection extends EventTarget {
       socket.close();
       return false;
     }
-    socket.send(JSON.stringify({ type, payload }));
+    socket.send(JSON.stringify({ type, payload, target }));
     return true;
   }
 
@@ -96,6 +114,8 @@ class RoomConnection extends EventTarget {
   #reset(reason) {
     const wasInRoom = Boolean(this.role);
     this.#socket = null;
+    this.members = [];
+    this.title = '';
     this.role = null;
     this.code = '';
     this.paired = false;

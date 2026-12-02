@@ -1,3 +1,4 @@
+import { MODE_PLAYERS } from './types';
 // 第 11–12 期《回旋镖大作战（OA 争霸）》对局页：
 //   - 画面：正片 1:1 的 3D（view.ts：13 张图实导场景、体素小人、特效、正片机位与顶栏），60 fps 连续插值
 //   - 真人对战：第 11 集（1v1 / 4 人混战 / 4v4，10 张图）、第 12 集（5v5 歼灭 / 占点 / 刺王）；开局浮层、终局战报、实时技能栏
@@ -242,7 +243,8 @@ export async function startBoomerangArena(initialMode: 'play' | 'watch' | 'repla
   let roomMatchId = 0;
   let guestTimer = 0;
   let completeHandshake: ((success: boolean) => void) | undefined;
-  let remoteInput = idleAction, remoteInputAt = -Infinity;
+  const remoteInputs = new Map<string, {action:string; time:number}>();
+  const waitingFor = new Set<string>();
   const room = window.ArenaRoom;
 
   const stopLive = () => {
@@ -250,8 +252,9 @@ export async function startBoomerangArena(initialMode: 'play' | 'watch' | 'repla
     ++loadToken;
     if (roomMatchId && room?.role === 'host' && !S.P?.finished) room.send('config', { kind: 'reset', id: roomMatchId });
     roomMatchId = 0;
-    remoteInput = idleAction;
-    remoteInputAt = -Infinity;
+    remoteInputs.clear();
+    waitingFor.clear();
+    if (room?.role === 'host') room.locked = false;
     clearInterval(guestTimer);
     completeHandshake?.(false);
     document.body.classList.remove('bm-room-playing');
@@ -305,11 +308,13 @@ export async function startBoomerangArena(initialMode: 'play' | 'watch' | 'repla
   // ---- 实时对局
   async function startLive(o: { mode: GameMode; map: string; seed: number; seats: SeatSpec[]; roundPlan?: RoundPlan; kings?: [number, number]; speed?: number; delay?: boolean;
     aids?: AssistSettings; aidTarget?: AidTarget; title?: string; onEnd?: (P: ParsedReplay, m: BoomerangMatch) => void; restart?: () => void }) {
+    if ((room?.members?.length || 0) > o.seats.length) { toast('这个赛制最多 ' + o.seats.length + ' 人，请选择更大赛制'); return; }
     if (room?.role && (room.role !== 'host' || !room.paired || !o.seats.some(s => s.remote))) return;
     stopLive();
     const seq = sessionSeq;
     const online = room?.role === 'host';
     if (online) {
+      room.locked = true;
       roomMatchId = seq;
       document.body.classList.add('bm-room-playing');
     }
@@ -337,7 +342,10 @@ export async function startBoomerangArena(initialMode: 'play' | 'watch' | 'repla
       mode: o.mode, mapId: o.map, mapText, seed: o.seed, seats: o.seats, spawns: form.spawns, kings: o.kings ?? form.kings, plans: form.plans,
       budgetScale: 2, speed: hasHuman ? 1 : (o.speed ?? watchSpeed), intro: INTRO, human: hasHuman ? human : undefined,
       assist: melee, aid: labels, playSpeed: aids.slow < 1 ? aids.slow : undefined,
-      remoteHuman: online ? { sampleAction: () => performance.now() - remoteInputAt < Math.max(300, 150 / aids.slow) ? remoteInput : idleAction } : undefined,
+      remoteHuman: online ? { sampleAction: (_frame, seat) => {
+        const input = remoteInputs.get(o.seats[seat].memberId || "guest");
+        return input && performance.now() - input.time < Math.max(300, 150 / aids.slow) ? input.action : idleAction;
+      } } : undefined,
       onStatus: text => { if (seq === sessionSeq) setStatus(text); },
       onFrame: (_replay, frame, state, ghosts, events) => {
         if (seq !== sessionSeq) return;
@@ -366,7 +374,13 @@ export async function startBoomerangArena(initialMode: 'play' | 'watch' | 'repla
           const ready = await new Promise<boolean>(resolve => {
             const timeout = setTimeout(() => completeHandshake?.(false), 30000);
             completeHandshake = success => { clearTimeout(timeout); completeHandshake = undefined; resolve(success); };
-            if (!room.send('start', spec)) completeHandshake(false);
+            const participants = o.seats.flatMap((s, index) => s.remote ? [{s, index}] : []);
+            participants.forEach(({s}) => waitingFor.add(s.memberId || 'guest'));
+            for (const {s, index} of participants) {
+              const personal = { ...spec, guest:index, guestChar:s.charKey!, humans:o.seats.map(v=>v.human ? {name:v.name, charKey:v.charKey!} : null),
+                aidTarget: index === assistedSeat ? 'guest' : 'host' };
+              if (!room.send('start', personal, s.memberId)) { completeHandshake?.(false); break; }
+            }
           });
           if (S.match !== match) return;
           if (!ready) throw new Error('好友未能载入场景，请重新开局');
@@ -388,6 +402,7 @@ export async function startBoomerangArena(initialMode: 'play' | 'watch' | 'repla
       },
       onEnd: (P) => {
         if (seq !== sessionSeq) return;
+        if (online) room.locked = false;
         if (online) room.send('end', { id: seq, end: P.end });
         (window as any).__ep11LastMatch = { done: true, mode: P.mode, map: P.mapName, steps: P.end?.steps ?? P.frames.length - 1, winner: P.end?.winner ?? -1, digest: P.end?.digest ?? '', stats: match.stats };
         match.shareCode().then((c) => { if (S.match === match || S.P === P) S.shareCode = c; }).catch(() => {});
@@ -414,13 +429,13 @@ export async function startBoomerangArena(initialMode: 'play' | 'watch' | 'repla
     if (tab === 'play') { renderPlay(); void doPreview(); }
   }
 
-  room?.addEventListener<{ id: number; ok: boolean }>('ready', ({ detail }) => {
-    if (room.role === 'host' && detail?.id === roomMatchId) completeHandshake?.(detail.ok === true);
+  room?.addEventListener<{ id: number; ok: boolean; sender?: string }>('ready', ({ detail }) => {
+    if (room.role !== 'host' || detail?.id !== roomMatchId || !waitingFor.delete(detail.sender || 'guest')) return;
+    if (!detail.ok || !waitingFor.size) completeHandshake?.(detail.ok === true);
   });
-  room?.addEventListener<{ id: number; action: string }>('input', ({ detail }) => {
+  room?.addEventListener<{ id: number; action: string; sender?: string }>('input', ({ detail }) => {
     if (room.role === 'host' && detail?.id === roomMatchId && validAction(detail.action)) {
-      remoteInput = detail.action;
-      remoteInputAt = performance.now();
+      remoteInputs.set(detail.sender || 'guest', {action:detail.action,time:performance.now()});
     }
   });
   room?.addEventListener<{ kind: string; id: number }>('config', ({ detail }) => {
@@ -1039,7 +1054,7 @@ export async function startBoomerangArena(initialMode: 'play' | 'watch' | 'repla
           <label class="bm-check"><input type="checkbox" id="p-guard"${human.edgeGuard ? ' checked' : ''}><span>防摔落保护<small>步行到坑边时自动绕开或停步。冲刺、被踢飞和脚下塌陷时仍会掉落。</small></span></label>
           <label class="bm-check"><input type="checkbox" id="p-delay"${play.delay ? ' checked' : ''}><span>AI 延迟挑战<small>开启后，其他角色和他们的镖显示在 0.2 秒前的位置。你自己的移动和出招仍即时显示。</small></span></label>
         </div>
-        <button type="button" class="bm-go wide" id="p-start"${room.role && !room.paired ? ' disabled' : ''}>${playStartLabel()}</button>
+        <button type="button" class="bm-go wide" id="p-start"${room.role && (!room.paired || (room.members?.length || 0) > seats.length) ? ' disabled' : ''}>${playStartLabel()}</button>
       </div>
       <div class="bm-card bm-help">
         <h3>怎么玩</h3>
@@ -1080,7 +1095,8 @@ export async function startBoomerangArena(initialMode: 'play' | 'watch' | 'repla
   }
   function playStartLabel() {
     if (room?.role && !room.paired) return '等待好友加入';
-    const label = room?.paired ? '开始双人对战' : '开始对战';
+    if ((room?.members?.length || 0) > MODE_PLAYERS[play.mode]) return '本赛制最多 ' + MODE_PLAYERS[play.mode] + ' 人，请换赛制';
+    const label = room?.paired ? '开始联机对战' : '开始对战';
     return aidLabels(aids).length ? label + '（辅助模式）' : label;
   }
   function playTitle() { return `${MODE_NAME[play.mode]} · ${mapMeta(play.map).name}`; }
@@ -1100,7 +1116,7 @@ export async function startBoomerangArena(initialMode: 'play' | 'watch' | 'repla
         renderBar();
         return;
       }
-      const opp = room?.paired ? '双人联机' : play.mode >= 3 ? (play.side === 0 ? '你在左队' : '你在右队') : play.mode === 2 ? '4v4：你 + 3 位 AI 队友' : '对手：' + seats.slice(1).map((s) => displayName(s.bot || s.name)).join('、');
+      const opp = room?.paired ? '好友联机' : play.mode >= 3 ? (play.side === 0 ? '你在左队' : '你在右队') : play.mode === 2 ? '4v4：你 + 3 位 AI 队友' : '对手：' + seats.slice(1).map((s) => displayName(s.bot || s.name)).join('、');
       showStart(playTitle(), opp, () => startPlay());
       $('ov-go').textContent = playStartLabel();
     }

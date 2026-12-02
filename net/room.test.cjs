@@ -39,7 +39,8 @@ test('配对、席位权限、状态顺序以及断线清房', { timeout: 6000 }
   await guest.join(' ' + code.toLowerCase() + ' ');
   assert.equal((await paired).paired, true);
   assert.equal(guest.role, 'guest');
-  await assert.rejects(other.join(code), /已满/);
+  await other.join(code, '玩家三');
+  assert.equal(other.members.length, 3);
 
   const inputs = next(host, 'input');
   let forged = false;
@@ -58,15 +59,18 @@ test('配对、席位权限、状态顺序以及断线清房', { timeout: 6000 }
   await end;
   assert.deepEqual(JSON.parse(JSON.stringify(types)), expected);
 
-  const closed = next(host, 'disconnect');
+  const closed = next(host, 'change');
   guest.leave();
-  assert.match(await closed, /离开/);
-  assert.equal(host.role, null);
+  await closed;
+  assert.equal(host.members.length, 2);
+  const otherClosed = next(other, 'disconnect');
+  host.leave();
+  await otherClosed;
   await assert.rejects(other.join(code), /找不到/);
   const newCode = await guest.create();
   await host.join(newCode);
-  const hostLeft = next(guest, 'disconnect');
-  host.leave();
+  const hostLeft = next(host, 'disconnect');
+  guest.leave();
   await hostLeft;
 });
 

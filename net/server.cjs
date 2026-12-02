@@ -1,5 +1,5 @@
 const http = require('node:http');
-const { randomInt } = require('node:crypto');
+const { randomInt, randomUUID } = require('node:crypto');
 const path = require('node:path');
 const { createReadStream } = require('node:fs');
 const fs = require('node:fs/promises');
@@ -91,6 +91,17 @@ function attachRooms(server) {
     ws.close(1000);
   }
 
+  function members(room) {
+    return Array.from(room.players.values(), p => ({id:p.id, name:p.name}));
+  }
+  function publish(room) {
+    const packet = JSON.stringify({type:'roster', members:members(room), title:room.title});
+    for (const player of room.players.keys()) if (player.readyState === WebSocket.OPEN) player.send(packet);
+  }
+  function label(text, fallback) {
+    return String(text ?? '').normalize('NFKC').replace(/[^\p{L}\p{N}_ ·-]/gu, '').trim().slice(0,16) || fallback;
+  }
+
   wss.on('connection', (ws) => {
     let room = null;
     let isHost = false;
@@ -101,9 +112,14 @@ function attachRooms(server) {
     ws.on('close', () => {
       clearTimeout(handshake);
       if (!room || rooms.get(room.code) !== room) return;
-      rooms.delete(room.code);
-      const peer = isHost ? room.guest : room.host;
-      if (peer) closeWith(peer, 'closed', isHost ? '房主已离开，房间已关闭' : '另一位玩家已离开，房间已关闭');
+      room.players.delete(ws);
+      if (isHost) {
+        rooms.delete(room.code);
+        for (const guest of room.players.keys()) closeWith(guest, 'closed', '房主已离开，房间已关闭');
+      } else {
+        if (room.locked && room.host.readyState === WebSocket.OPEN) room.host.send(JSON.stringify({type:'interrupted',payload:'有玩家离开，本局结束'}));
+        publish(room);
+      }
     });
     ws.on('message', (data, binary) => {
       if (ws.readyState !== WebSocket.OPEN) return;
@@ -116,33 +132,36 @@ function attachRooms(server) {
       if (!room) {
         if (msg.type === 'create') {
           isHost = true;
-          room = { code: createCode(rooms), host: ws, guest: null };
+          room = { code: createCode(rooms), host: ws, players: new Map(), title:label(msg.title, label(msg.name,"房主")+"的房间"), locked:false };
           rooms.set(room.code, room);
         } else if (msg.type === 'join') {
           const requested = rooms.get(msg.code);
-          if (!requested || requested.host.readyState !== WebSocket.OPEN || requested.guest) {
-            closeWith(ws, 'error', requested?.guest ? '房间已满，请加入其他房间' : '找不到房间，请核对房间码');
+          if (!requested || requested.host.readyState !== WebSocket.OPEN || requested.locked || requested.players.size >= 10) {
+            closeWith(ws, 'error', requested?.locked ? '比赛正在进行，请稍后加入' : requested?.players.size >= 10 ? '房间已满，请加入其他房间' : '找不到房间，请核对房间码');
             return;
           }
           room = requested;
-          room.guest = ws;
+
         } else {
           closeWith(ws, 'error', '请先创建或加入房间');
           return;
         }
         clearTimeout(handshake);
-        ws.send(JSON.stringify({ type: 'joined', code: room.code, role: isHost ? 'host' : 'guest', paired: !!room.guest }));
-        if (!isHost) room.host.send(JSON.stringify({ type: 'paired' }));
+        room.players.set(ws, {id:randomUUID(), name:label(msg.name,isHost?'房主':'玩家')});
+        ws.send(JSON.stringify({type:'joined',code:room.code,role:isHost?'host':'guest',paired:room.players.size>1,title:room.title,members:members(room)}));
+        publish(room);
         return;
       }
+      if (isHost && msg.type === 'lock') { room.locked = msg.value === true; return; }
       if (!(isHost ? HOST_MESSAGES : GUEST_MESSAGES).has(msg.type)) return;
-      const peer = isHost ? room.guest : room.host;
-      if (!peer || peer.readyState !== WebSocket.OPEN) return;
-      if (peer.bufferedAmount > 1024 * 1024) {
-        closeWith(peer, 'closed', '网络积压，请重新加入房间');
-        return;
+      const payload = isHost ? msg.payload : {...msg.payload, sender:room.players.get(ws).id};
+      const packet = JSON.stringify({type:msg.type,payload});
+      for (const [peer, player] of room.players) {
+        if (peer === ws || (!isHost && peer !== room.host) || (isHost && msg.target && msg.target !== player.id)) continue;
+        if (peer.readyState !== WebSocket.OPEN) continue;
+        if (peer.bufferedAmount > 1024*1024) closeWith(peer,'closed','网络积压，请重新加入房间');
+        else peer.send(packet);
       }
-      peer.send(data, { binary: false });
     });
   });
 

@@ -15,6 +15,7 @@ export interface RoomStart {
   guest: number;
   hostChar: string;
   guestChar: string;
+  humans?: ({name: string; charKey: string} | null)[];
   delay: boolean;
   kings?: [number, number];
   aids?: AssistSettings;
@@ -31,10 +32,11 @@ export function matchSeats(spec: RoomStart, data: Ep11Data, makeBot: (id: string
     || (spec.mode === 5 && (!Array.isArray(spec.kings) || spec.kings.length !== 2 || !spec.kings.every(seat)
       || spec.kings[0] >= 5 || spec.kings[1] < 5))) throw new Error('房主发来的开局设置无效');
   return spec.bots.map((id, i) => {
-    if (i === spec.host || i === spec.guest) {
-      const key = i === spec.host ? spec.hostChar : spec.guestChar;
+    const person = spec.humans?.[i];
+    if (person || i === spec.host || i === spec.guest) {
+      const key = person?.charKey ?? (i === spec.host ? spec.hostChar : spec.guestChar);
       if (!VOX_KEYS.some(([k]) => k === key)) throw new Error('未知的玩家造型');
-      return { ...makeHuman(key), name: i === spec.host ? '房主' : '访客', remote: i === spec.guest };
+      return { ...makeHuman(key), name: person?.name?.replace(/[^\p{L}\p{N}_ ·-]/gu, '').slice(0, 32) || (i === spec.host ? '房主' : '访客'), remote: i !== spec.host };
     }
     if (!data.bots.some(bot => bot.id === id)) throw new Error('未知的 AI 选手');
     return makeBot(id!);
