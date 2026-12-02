@@ -95,7 +95,7 @@ function attachRooms(server) {
     return Array.from(room.players.values(), p => ({id:p.id, name:p.name}));
   }
   function publish(room) {
-    const packet = JSON.stringify({type:'roster', members:members(room), title:room.title});
+    const packet = JSON.stringify({type:'roster', members:members(room)});
     for (const player of room.players.keys()) if (player.readyState === WebSocket.OPEN) player.send(packet);
   }
   function label(text, fallback) {
@@ -132,7 +132,7 @@ function attachRooms(server) {
       if (!room) {
         if (msg.type === 'create') {
           isHost = true;
-          room = { code: createCode(rooms), host: ws, players: new Map(), title:label(msg.title, label(msg.name,"房主")+"的房间"), locked:false };
+          room = { code: createCode(rooms), host: ws, players: new Map(), locked:false };
           rooms.set(room.code, room);
         } else if (msg.type === 'join') {
           const requested = rooms.get(msg.code);
@@ -148,7 +148,7 @@ function attachRooms(server) {
         }
         clearTimeout(handshake);
         room.players.set(ws, {id:randomUUID(), name:label(msg.name,isHost?'房主':'玩家')});
-        ws.send(JSON.stringify({type:'joined',code:room.code,role:isHost?'host':'guest',paired:room.players.size>1,title:room.title,members:members(room)}));
+        ws.send(JSON.stringify({type:'joined',code:room.code,role:isHost?'host':'guest',paired:room.players.size>1,members:members(room)}));
         publish(room);
         return;
       }

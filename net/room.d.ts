@@ -11,9 +11,8 @@ interface Membership {
 interface ArenaConnection extends Membership, EventTarget {
   readonly inviteUrl?: string;
   readonly members?: { id: string; name: string }[];
-  readonly title?: string;
   locked?: boolean;
-  create(name?: string, title?: string): Promise<string>;
+  create(name?: string): Promise<string>;
   join(code: string, name?: string): Promise<string>;
   leave(): void;
   send(type: GameMessage, payload?: unknown, target?: string): boolean;

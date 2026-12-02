@@ -12,7 +12,7 @@ interface LineupNotice {
 export function roomPanel(refresh: (membershipChanged: boolean) => void) {
   const room = window.ArenaRoom;
   let code = (new URLSearchParams(location.search).get('room') || '').slice(0, 6).toUpperCase();
-  let nickname = '', title = '';
+  let nickname = '';
   try { nickname = localStorage.getItem('arena-nickname') || ''; } catch {}
   let revealLobby = !!code || new URLSearchParams(location.search).has('lobby');
   let opened = revealLobby, busy = false, message = '';
@@ -38,9 +38,8 @@ export function roomPanel(refresh: (membershipChanged: boolean) => void) {
     const summary = lineup && room.role === 'guest' ? `<div class="room-lineup"><strong>${esc(lineup.title)}</strong>${lineup.teams.map(x => `<p>${esc(x)}</p>`).join('')}${lineup.notice ? `<p>${esc(lineup.notice)}</p>` : ''}</div>` : '';
     return `<div class="bm-card room-panel">
       <details ${room.role || opened ? 'open' : ''}><summary>好友联机 <span>${room.role ? (room.members ? room.members.length + ' / 10 人' : room.paired ? '2 / 2 人' : '1 / 2 人') : room.members ? '多人房间' : '双人房间'}</span></summary>
-      ${room.members && !room.role ? `<label class="bm-field"><span>你的昵称</span><input data-nickname maxlength="16" placeholder="输入昵称" value="${esc(nickname)}"></label>
-      <label class="bm-field"><span>房间名（建房用）</span><input data-room-title maxlength="16" placeholder="好友房间" value="${esc(title)}"></label>` : ''}
-      ${room.members && room.role ? `<h3>${esc(room.title || '好友房间')}</h3><ul>${room.members.map((p,i)=>`<li>${esc(p.name)}${i===0?'（房主）':''}</li>`).join('')}</ul>` : ''}
+      ${room.members && !room.role ? `<label class="bm-field"><span>你的昵称</span><input data-nickname maxlength="16" placeholder="输入昵称" value="${esc(nickname)}"></label>` : ''}
+      ${room.members && room.role ? `<ul>${room.members.map((p,i)=>`<li>${esc(p.name)}${i===0?'（房主）':''}</li>`).join('')}</ul>` : ''}
       ${room.role ? `<div class="room-code"><span>房间码</span><b>${esc(room.code)}</b></div>
       <p class="sub">${room.role === 'host' ? room.paired ? '好友已加入。选好阵容后，由你开始对战。' : '保持本页打开，让好友加入当前房间。' : '已加入房间。房主选好阵容后，两人一起进场。'}</p>
       ${summary}<div class="room-actions">${room.role === 'host' ? '<button type="button" class="bm-ghost-btn" data-copy-room>复制房间码</button>' : ''}
@@ -55,8 +54,6 @@ export function roomPanel(refresh: (membershipChanged: boolean) => void) {
   function bind(el: HTMLElement) {
     const nick = el.querySelector<HTMLInputElement>('[data-nickname]');
     if (nick) nick.oninput = () => { nickname = nick.value; };
-    const label = el.querySelector<HTMLInputElement>('[data-room-title]');
-    if (label) label.oninput = () => { title = label.value; };
     const details = el.querySelector<HTMLDetailsElement>('details')!;
     if (revealLobby) {
       revealLobby = false;
@@ -73,7 +70,7 @@ export function roomPanel(refresh: (membershipChanged: boolean) => void) {
       opened = true; busy = true; message = '正在连接…'; refresh(false);
       try {
         try { localStorage.setItem('arena-nickname', nickname); } catch {}
-        if (join) await room.join(code, nickname); else await room.create(nickname, title);
+        if (join) await room.join(code, nickname); else await room.create(nickname);
       } catch (err) {
         message = err instanceof Error ? err.message : '无法连接房间，请重试。';
       } finally { busy = false; refresh(false); }

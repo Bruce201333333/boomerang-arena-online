@@ -6,7 +6,6 @@ class RoomConnection extends EventTarget {
   #socket = null;
 
   members = [];
-  title = '';
   set locked(value) {
     if (this.role === 'host' && this.#socket?.readyState === WebSocket.OPEN) this.#socket.send(JSON.stringify({type:'lock',value}));
   }
@@ -18,8 +17,8 @@ class RoomConnection extends EventTarget {
     url.searchParams.set('room', this.code);
     return url.href;
   }
-  create(name, title) {
-    return this.#connect('create', '', name, title);
+  create(name) {
+    return this.#connect('create', '', name);
   }
 
   join(code,name) {
@@ -30,7 +29,7 @@ class RoomConnection extends EventTarget {
     return this.#connect('join', normalized, name);
   }
 
-  async #connect(action, code, name, title) {
+  async #connect(action, code, name) {
     if (this.#socket) throw new Error('请先离开当前房间');
     if (!['http:', 'https:'].includes(location.protocol)) {
       throw new Error('请通过联机服务的网址打开游戏');
@@ -47,7 +46,7 @@ class RoomConnection extends EventTarget {
         socket.close();
       };
 
-      socket.onopen = () => socket.send(JSON.stringify({ type: action, code, name, title }));
+      socket.onopen = () => socket.send(JSON.stringify({ type: action, code, name }));
       socket.onmessage = (event) => {
         const msg = JSON.parse(event.data);
         if (msg.type === 'error' || msg.type === 'closed') {
@@ -58,7 +57,6 @@ class RoomConnection extends EventTarget {
         if (msg.type === 'joined') {
           clearTimeout(timeout);
           this.members = msg.members;
-          this.title = msg.title;
           this.role = msg.role;
           this.code = msg.code;
           this.paired = msg.paired;
@@ -115,7 +113,6 @@ class RoomConnection extends EventTarget {
     const wasInRoom = Boolean(this.role);
     this.#socket = null;
     this.members = [];
-    this.title = '';
     this.role = null;
     this.code = '';
     this.paired = false;

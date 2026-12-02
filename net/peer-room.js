@@ -10,7 +10,6 @@ class PeerRoom extends EventTarget {
   role = null;
   code = '';
   members = [];
-  title = '';
   locked = false;
   peer = null;
   channels = new Map();
@@ -24,9 +23,9 @@ class PeerRoom extends EventTarget {
     return url.href;
   }
 
-  create(name, title) {
+  create(name) {
     const code = Array.from(crypto.getRandomValues(new Uint8Array(6)), n => alphabet[n % 32]).join('');
-    return this.connect('host', code, name, title);
+    return this.connect('host', code, name);
   }
 
   join(value, name) {
@@ -35,7 +34,7 @@ class PeerRoom extends EventTarget {
     return this.connect('guest', code, name);
   }
 
-  async connect(role, code, nickname, title) {
+  async connect(role, code, nickname) {
     if (this.peer) throw new Error('请先离开当前房间');
     const host = role === 'host';
     const name = clean(nickname, host ? '房主' : '玩家');
@@ -75,7 +74,6 @@ class PeerRoom extends EventTarget {
           else if (!host && msg.type === 'roster') {
             if (!Array.isArray(msg.members) || msg.members.length > 10 || !msg.members.some(p=>p?.id===peer.id)) return;
             this.members = msg.members.map(p=>({id:String(p.id), name:clean(p.name,'玩家')}));
-            this.title = clean(msg.title,'好友房间');
             clearTimeout(deadline);
             if (!this.role) ready(); else this.change();
           } else if (this.paired && (host ? guestMessages : hostMessages).has(msg.type) && (!host || this.members.some(p=>p.id===id))) {
@@ -114,7 +112,6 @@ class PeerRoom extends EventTarget {
         if (registered) return;
         registered = true;
         if (host) {
-          this.title = clean(title, name+'的房间');
           this.members = [{id:peer.id,name}];
           ready();
         } else attach(peer.connect(prefix+code,{reliable:true,serialization:'binary'}));
@@ -130,7 +127,7 @@ class PeerRoom extends EventTarget {
 
   change() { this.dispatchEvent(new CustomEvent('change',{detail:{role:this.role,paired:this.paired,code:this.code}})); }
   publishRoster() {
-    const packet = {type:'roster',members:this.members,title:this.title};
+    const packet = {type:'roster',members:this.members};
     for (const p of this.members.slice(1)) this.channels.get(p.id)?.send(packet);
     this.change();
   }
@@ -149,7 +146,7 @@ class PeerRoom extends EventTarget {
     const peer=this.peer, member=!!this.role;
     this.cancel?.(reason);
     this.channels.clear();
-    Object.assign(this,{role:null,peer:null,code:'',title:'',members:[],locked:false,cancel:null});
+    Object.assign(this,{role:null,peer:null,code:'',members:[],locked:false,cancel:null});
     peer.destroy();
     this.change();
     if (member) this.dispatchEvent(new CustomEvent('disconnect',{detail:reason}));

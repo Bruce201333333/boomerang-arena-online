@@ -8,7 +8,7 @@
 
 GitHub 试玩页使用 PeerJS 配对与 WebRTC 数据通道。所有人打开上面的 GitHub 试玩页，在「好友联机」中创建或加入同一个六位码房间。GitHub 试玩页和旧公开联机站共用公网房间码。房主保持页面打开，可点「复制邀请链接」发给好友。好友打开链接后房间码会自动填好，点「加入」即可。本机部署的房间仍独立。
 
-[进入多人大厅](https://bruce201333333.github.io/boomerang-arena-online/ep11/play.html?lobby=1)。房主可给房间命名，玩家可填写昵称，2–10 人按赛制分配席位。
+[进入多人大厅](https://bruce201333333.github.io/boomerang-arena-online/ep11/play.html?lobby=1)。玩家可填写昵称，2–10 人按赛制分配席位。
 
 ## 启动游戏
 
